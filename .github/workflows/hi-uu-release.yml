@@ -1,0 +1,84 @@
+name: Hi-uu Release Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (created if missing)'
+        required: false
+        default: 'hi-uu-v1.5.21'
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  HI_UU_VERSION: "1.5.21"
+  HI_UU_TAG: ${{ inputs.tag || 'hi-uu-v1.5.21' }}
+
+jobs:
+  build:
+    uses: ./.github/workflows/flutter-build.yml
+    with:
+      test-packages: true
+      upload-artifact: false
+      publish-update-metadata: false
+
+  publish:
+    name: Package and publish Hi-uu release
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download Windows x86_64 unsigned packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rustdesk-test-windows-x86_64-unsigned
+          path: release-in/windows
+
+      - name: Download Android arm64 APK
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: rustdesk-test-android-aarch64-debug-signed
+          path: release-in/android
+
+      - name: Stage Hi-uu release assets and SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p hi-uu-release
+          win_exe="release-in/windows/rustdesk-${HI_UU_VERSION}-x86_64.exe"
+          win_msi="release-in/windows/rustdesk-${HI_UU_VERSION}-x86_64.msi"
+          apk_in="release-in/android/rustdesk-${HI_UU_VERSION}-aarch64.apk"
+          ls -la release-in/windows release-in/android
+          test -s "$win_exe"
+          test -s "$win_msi"
+          test -s "$apk_in"
+          cp "$win_exe" "hi-uu-release/Hi-uu-${HI_UU_VERSION}-x86_64.exe"
+          cp "$win_msi" "hi-uu-release/Hi-uu-${HI_UU_VERSION}-x86_64.msi"
+          cp "$apk_in" "hi-uu-release/Hi-uu-${HI_UU_VERSION}-arm64.apk"
+          (cd hi-uu-release && sha256sum Hi-uu-* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$HI_UU_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$HI_UU_TAG" --repo "${{ github.repository }}" hi-uu-release/* --clobber
+          else
+            gh release create "$HI_UU_TAG" \
+              --repo "${{ github.repository }}" \
+              --target "${{ github.sha }}" \
+              --title "Hi-uu v${HI_UU_VERSION}" \
+              --notes "Hi-uu v${HI_UU_VERSION} 自主构建版本（基于 RustDesk 增强分支二次开发，遵循 AGPL-3.0）。
+
+          - Windows x64：\`Hi-uu-${HI_UU_VERSION}-x86_64.exe\`（便携自解压包）与 \`.msi\`（安装包，主程序 Hi-uu.exe）
+          - Android arm64：\`Hi-uu-${HI_UU_VERSION}-arm64.apk\`（应用名 Hi-uu，包名 com.hiuu.app，测试签名）
+          - 校验值见 \`SHA256SUMS.txt\`"
+            gh release upload "$HI_UU_TAG" --repo "${{ github.repository }}" hi-uu-release/* --clobber
+          fi

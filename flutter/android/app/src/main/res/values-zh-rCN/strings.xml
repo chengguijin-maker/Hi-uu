@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Hi-uu</string>
+    <string name="input_service_name">Hi-uu 输入服务</string>
+    <string name="rustdesk_started">Hi-uu 已启动</string>
+    <string name="accessibility_service_description">允许其他设备在建立 Hi-uu 屏幕共享后使用虚拟触控操作此手机</string>
+    <string name="foreground_service_channel_name">Hi-uu 服务</string>
+    <string name="foreground_service_channel_description">Hi-uu 屏幕共享服务通知</string>
+</resources>
